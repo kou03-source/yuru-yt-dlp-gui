@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ゆるダウンローダー 🎬</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="bg-blob blob1"></div>
+<div class="bg-blob blob2"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-emoji">🎬</span>
+    <span class="brand-text">ゆるダウンローダー</span>
+  </div>
+  <div class="topbar-actions">
+    <button id="settingsBtn" class="icon-btn" title="設定">⚙️</button>
+    <button id="themeBtn" class="icon-btn" title="ライト/ダーク切替">🌙</button>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="card hero-card">
+    <label class="field-label" for="urlInput">動画のURL</label>
+    <div class="url-row">
+      <input id="urlInput" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+      <button id="pasteBtn" class="ghost-btn" title="クリップボードから貼り付け">📋</button>
+    </div>
+    <p id="urlHint" class="hint"></p>
+  </section>
+
+  <section class="card">
+    <div class="segmented" id="modeSwitch">
+      <button class="seg-btn active" data-mode="video">🎥 動画 (mp4)</button>
+      <button class="seg-btn" data-mode="audio">🎵 音声のみ (mp3)</button>
+    </div>
+
+    <div class="options-grid">
+      <div class="option-block" id="qualityBlock">
+        <label class="field-label">画質</label>
+        <select id="qualitySelect">
+          <option value="best">最高画質 (おまかせ)</option>
+          <option value="2160">4K (2160p)</option>
+          <option value="1440">2K (1440p)</option>
+          <option value="1080" selected>フルHD (1080p)</option>
+          <option value="720">HD (720p)</option>
+          <option value="480">SD (480p)・軽量</option>
+        </select>
+      </div>
+
+      <div class="option-block">
+        <label class="field-label">保存先フォルダ</label>
+        <div class="url-row">
+          <input id="outputDir" type="text" placeholder="保存先フォルダ" autocomplete="off">
+          <button id="chooseFolderBtn" class="ghost-btn" title="フォルダを選ぶ">📁</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toggle-list">
+      <label class="toggle-row">
+        <input type="checkbox" id="playlistCheck">
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">再生リスト全体をダウンロード（OFFなら1本だけ）</span>
+      </label>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="thumbnailCheck">
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">サムネイルを埋め込む</span>
+      </label>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="subsCheck">
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">字幕を保存する</span>
+      </label>
+
+      <div class="sub-langs-row" id="subLangsRow" style="display:none;">
+        <label class="field-label small">字幕の言語（カンマ区切り）</label>
+        <input id="subLangs" type="text" value="ja,en" autocomplete="off">
+      </div>
+    </div>
+
+    <button id="downloadBtn" class="primary-btn">
+      <span class="btn-emoji">⬇️</span> ダウンロード開始
+    </button>
+  </section>
+
+  <section class="card progress-card" id="progressCard" style="display:none;">
+    <div class="progress-head">
+      <span id="stageText">準備中...</span>
+      <span id="percentText">0%</span>
+    </div>
+    <div class="progress-bar-track">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-meta">
+      <span id="filenameText"></span>
+      <span id="speedEtaText"></span>
+    </div>
+
+    <div class="log-toggle" id="logToggle">▶ ログを表示</div>
+    <pre class="log-box" id="logBox" style="display:none;"></pre>
+
+    <div class="progress-actions">
+      <button id="cancelBtn" class="ghost-btn danger">キャンセル</button>
+      <button id="openFolderBtn" class="primary-btn small" style="display:none;">📂 フォルダを開く</button>
+    </div>
+  </section>
+
+</main>
+
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <h2>⚙️ 設定</h2>
+
+    <label class="field-label">yt-dlp.exe の場所</label>
+    <div id="ytdlpStatus" class="status-line"></div>
+    <input id="ytdlpPath" type="text" placeholder="例: C:\tools\yt-dlp.exe">
+
+    <label class="field-label" style="margin-top:14px;">ffmpeg の場所（フォルダ）</label>
+    <div id="ffmpegStatus" class="status-line"></div>
+    <input id="ffmpegPath" type="text" placeholder="例: C:\ffmpeg\bin">
+    <p class="hint">高画質の結合やmp3変換には ffmpeg が必要です。未設定でも動きますが失敗する場合はここを設定してください。</p>
+
+    <div class="modal-actions">
+      <button id="settingsCancelBtn" class="ghost-btn">閉じる</button>
+      <button id="settingsSaveBtn" class="primary-btn">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
