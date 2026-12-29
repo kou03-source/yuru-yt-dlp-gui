@@ -110,6 +110,7 @@ DEST_RE = re.compile(r"\[download\]\s+Destination:\s+(?P<path>.+)")
 ALREADY_RE = re.compile(r"has already been downloaded")
 MERGE_RE = re.compile(r"\[Merger\]|Merging formats into")
 EXTRACT_AUDIO_RE = re.compile(r"\[ExtractAudio\]|Destination:.*\.mp3")
+PLAYLIST_ITEM_RE = re.compile(r"\[download\]\s+Downloading item\s+(?P<num>\d+)\s+of\s+(?P<total>\d+)")
 
 
 def new_job():
@@ -125,6 +126,8 @@ def new_job():
         "log": [],
         "process": None,
         "output_dir": "",
+        "playlist": False,
+        "cancel_requested": False,
     }
     with jobs_lock:
         jobs[job_id] = job
@@ -222,6 +225,18 @@ def run_job(job, cmd, outdir):
             continue
         append_log(job, line)
 
+        # 停止要求（プレイリスト）：次の動画に入るタイミングで止める
+        if job.get("cancel_requested") and job.get("playlist"):
+            pm = PLAYLIST_ITEM_RE.search(line)
+            if pm and int(pm.group("num")) > 1:
+                job["status"] = "canceled"
+                job["stage"] = "停止しました"
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                break
+
         m = PROGRESS_RE.search(line)
         if m:
             job["percent"] = float(m.group("percent"))
@@ -255,6 +270,12 @@ def run_job(job, cmd, outdir):
     proc.wait()
     if job["status"] == "canceled":
         append_log(job, "キャンセルされました。")
+    elif job.get("cancel_requested"):
+        # 停止要求があったが、最後の動画は完走した
+        job["status"] = "done"
+        job["percent"] = 100.0
+        job["stage"] = "完了"
+        append_log(job, "✅ ダウンロードが完了しました。")
     elif proc.returncode == 0:
         job["status"] = "done"
         job["percent"] = 100.0
@@ -343,6 +364,7 @@ def start_download():
     }
 
     job = new_job()
+    job["playlist"] = opts["playlist"]
     try:
         cmd, outdir = build_command(cfg, opts)
     except RuntimeError as e:
@@ -370,6 +392,7 @@ def status(job_id):
         "filename": job["filename"],
         "log": job["log"][-60:],
         "output_dir": job["output_dir"],
+        "canceling": bool(job.get("cancel_requested")),
     })
 
 
@@ -380,13 +403,23 @@ def cancel(job_id):
     if not job:
         return jsonify({"error": "not found"}), 404
     proc = job.get("process")
+    job["cancel_requested"] = True
+
+    if job.get("playlist"):
+        # プレイリスト：今の動画が終わったら止まる（次の動画には進まない）
+        job["stage"] = "現在の動画の完了後に停止します"
+        append_log(job, "停止要求を受け付けました（現在の動画が終わり次第停止します）。")
+        return jsonify({"ok": True, "graceful": True})
+
+    # 1本だけの動画：すぐ止める
     job["status"] = "canceled"
+    job["stage"] = "停止しました"
     if proc and proc.poll() is None:
         try:
             proc.terminate()
         except Exception:
             pass
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "graceful": False})
 
 
 @app.route("/api/open-folder", methods=["POST"])

@@ -80,7 +80,7 @@ async function activeJobForTab(tabId) {
   const all = await chrome.storage.session.get(null);
   for (const [key, val] of Object.entries(all)) {
     if (key.startsWith("job:") && val && val.tabId === tabId) {
-      return { jobId: key.slice(4), port: val.port };
+      return { jobId: key.slice(4), port: val.port, startedAt: val.startedAt || 0 };
     }
   }
   return null;
@@ -107,26 +107,33 @@ async function startDownload(url, tabId) {
     if (hasTab) {
       const active = await activeJobForTab(tabId);
       if (active) {
-        notify(
-          "busy",
-          "ゆるダウンローダー",
-          "このタブはすでにダウンロード中です。別の動画は別のタブで開いてダウンロードしてください。"
-        );
-        // バッジは進行中の進捗表示のままにする
-        try {
-          const res = await fetch(`http://127.0.0.1:${active.port}/api/status/${active.jobId}`, { cache: "no-store" });
-          const job = await res.json();
-          if (job.status === "running") {
-            const pct = Math.floor(job.percent || 0);
-            setBadge(tabId, pct > 0 ? `${pct}%` : "…", "#ff9500", `ダウンロード中: ${job.stage || ""} ${job.percent.toFixed(1)}%`);
-          }
-        } catch (e) {}
+        // 連打（開始直後の誤クリック）は無視する
+        if (Date.now() - active.startedAt < 1500) return;
+        await requestStop(tabId, active);
         return;
       }
     }
     await startDownloadInner(url, tabId);
   } finally {
     if (hasTab) startingTabs.delete(tabId);
+  }
+}
+
+// もう一度押されたら「停止」
+async function requestStop(tabId, active) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${active.port}/api/cancel/${active.jobId}`, { method: "POST" });
+    const data = await res.json();
+    if (data && data.graceful) {
+      setBadge(tabId, "■", "#ff9500", "現在の動画の完了後に停止します");
+      notify("stopping", "ゆるダウンローダー", "現在の動画が終わり次第、停止します（次の動画には進みません）。");
+    } else {
+      setBadge(tabId, "■", "#888888", "停止しています...");
+      // 実際の停止確認は進捗監視側で通知する
+    }
+  } catch (e) {
+    cachedPort = null;
+    notify("stoperr", "ゆるダウンローダー", "停止の通信に失敗しました: " + e.message);
   }
 }
 
@@ -170,7 +177,7 @@ async function startDownloadInner(url, tabId) {
 
 // ---------- 進捗の追跡 ----------
 async function trackJob(tabId, jobId, port) {
-  await chrome.storage.session.set({ [`job:${jobId}`]: { tabId, port } });
+  await chrome.storage.session.set({ [`job:${jobId}`]: { tabId, port, startedAt: Date.now() } });
   pollJob(tabId, jobId, port);
 }
 
@@ -184,7 +191,11 @@ function pollJob(tabId, jobId, port) {
 
       if (job.status === "running") {
         const pct = Math.floor(job.percent || 0);
-        setBadge(tabId, pct > 0 ? `${pct}%` : "…", "#ff9500", `ダウンロード中: ${job.stage || ""} ${job.percent.toFixed(1)}%`);
+        if (job.canceling) {
+          setBadge(tabId, "■", "#ff9500", `停止待ち: ${job.stage || ""}`);
+        } else {
+          setBadge(tabId, pct > 0 ? `${pct}%` : "…", "#ff9500", `ダウンロード中: ${job.stage || ""} ${job.percent.toFixed(1)}%`);
+        }
         timers.set(jobId, setTimeout(tick, POLL_MS));
         return;
       }
@@ -197,7 +208,8 @@ function pollJob(tabId, jobId, port) {
         notify("done", "ダウンロード完了", job.filename || "動画を保存しました");
         clearBadgeLater(tabId, 8000);
       } else if (job.status === "canceled") {
-        setBadge(tabId, "", null, "キャンセルしました");
+        setBadge(tabId, "", null, "停止しました");
+        notify("canceled", "停止しました", "ダウンロードを停止しました。");
       } else {
         const lastLine = (job.log || []).slice().reverse().find((l) => l && !l.startsWith("$")) || "";
         setBadge(tabId, "!", "#e53935", "エラー: " + lastLine.slice(0, 60));
