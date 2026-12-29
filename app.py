@@ -111,6 +111,7 @@ ALREADY_RE = re.compile(r"has already been downloaded")
 MERGE_RE = re.compile(r"\[Merger\]|Merging formats into")
 EXTRACT_AUDIO_RE = re.compile(r"\[ExtractAudio\]|Destination:.*\.mp3")
 PLAYLIST_ITEM_RE = re.compile(r"\[download\]\s+Downloading item\s+(?P<num>\d+)\s+of\s+(?P<total>\d+)")
+REMUX_RE = re.compile(r"\[VideoRemuxer\]|Remuxing video")
 
 
 def new_job():
@@ -168,7 +169,7 @@ def build_command(cfg, opts):
             "360": "bv*[height<=360]+ba/b[height<=360]/b[height<=360]",
         }
         cmd += ["-f", fmt_map.get(quality, fmt_map["best"])]
-        cmd += ["--merge-output-format", "mp4"]
+        cmd += ["--merge-output-format", "mp4", "--remux-video", "mp4"]
 
     if opts.get("subtitles"):
         langs = opts.get("sub_langs") or "ja,en"
@@ -257,6 +258,10 @@ def run_job(job, cmd, outdir):
 
         if MERGE_RE.search(line):
             job["stage"] = "動画と音声を結合中"
+            continue
+
+        if REMUX_RE.search(line):
+            job["stage"] = "MP4に変換中"
             continue
 
         if "[ExtractAudio]" in line:

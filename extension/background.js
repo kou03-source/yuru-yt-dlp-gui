@@ -58,7 +58,39 @@ function setBadge(tabId, text, color, title) {
 }
 
 function clearBadgeLater(tabId, ms) {
-  setTimeout(() => setBadge(tabId, "", null, "この動画をダウンロード"), ms);
+  setTimeout(async () => {
+    // 他のタブでまだダウンロード中なら、全体バッジ（⬇）に戻す
+    const jobs = await activeJobs();
+    const text = jobs.length ? globalBadgeText(jobs.length) : "";
+    setBadge(tabId, text, jobs.length ? "#ff9500" : null, "この動画をダウンロード");
+  }, ms);
+}
+
+// 進行中の全ジョブ（全タブ分）
+async function activeJobs() {
+  const all = await chrome.storage.session.get(null);
+  const out = [];
+  for (const [key, val] of Object.entries(all)) {
+    if (key.startsWith("job:") && val && val.port) out.push({ jobId: key.slice(4), ...val });
+  }
+  return out;
+}
+
+function globalBadgeText(count) {
+  return count > 1 ? `⬇${count}` : "⬇";
+}
+
+// ダウンロード中のタブ以外でも「どこかでダウンロード中」が分かるように、
+// 全タブ共通のバッジ（⬇ / ⬇2 など）を出す
+async function refreshGlobalBadge() {
+  const jobs = await activeJobs();
+  if (jobs.length > 0) {
+    chrome.action.setBadgeBackgroundColor({ color: "#ff9500" }).catch(() => {});
+    chrome.action.setBadgeText({ text: globalBadgeText(jobs.length) }).catch(() => {});
+  } else {
+    chrome.action.setBadgeText({ text: "" }).catch(() => {});
+  }
+  return jobs.length;
 }
 
 function notify(id, title, message) {
@@ -178,6 +210,7 @@ async function startDownloadInner(url, tabId) {
 // ---------- 進捗の追跡 ----------
 async function trackJob(tabId, jobId, port) {
   await chrome.storage.session.set({ [`job:${jobId}`]: { tabId, port, startedAt: Date.now() } });
+  refreshGlobalBadge();
   pollJob(tabId, jobId, port);
 }
 
@@ -202,6 +235,7 @@ function pollJob(tabId, jobId, port) {
 
       timers.delete(jobId);
       chrome.storage.session.remove(`job:${jobId}`);
+      refreshGlobalBadge();
 
       if (job.status === "done") {
         setBadge(tabId, "✓", "#2e7d32", "完了: " + (job.filename || ""));
@@ -210,6 +244,7 @@ function pollJob(tabId, jobId, port) {
       } else if (job.status === "canceled") {
         setBadge(tabId, "", null, "停止しました");
         notify("canceled", "停止しました", "ダウンロードを停止しました。");
+        clearBadgeLater(tabId, 1500);
       } else {
         const lastLine = (job.log || []).slice().reverse().find((l) => l && !l.startsWith("$")) || "";
         setBadge(tabId, "!", "#e53935", "エラー: " + lastLine.slice(0, 60));
@@ -220,6 +255,7 @@ function pollJob(tabId, jobId, port) {
       // サーバーが落ちた等
       timers.delete(jobId);
       chrome.storage.session.remove(`job:${jobId}`);
+      refreshGlobalBadge();
       setBadge(tabId, "!", "#e53935", "サーバーとの接続が切れました");
       clearBadgeLater(tabId, 5000);
     }
@@ -240,6 +276,7 @@ function setupMenus() {
     chrome.contextMenus.create({ id: "dl-video", title: "この動画をダウンロード", contexts: ["video", "audio"] });
     chrome.contextMenus.create({ id: "dl-page", title: "このページをダウンロード", contexts: ["page"] });
     chrome.contextMenus.create({ id: "sep", type: "separator", contexts: ["action"] });
+    chrome.contextMenus.create({ id: "stop-all", title: "進行中のダウンロードをすべて停止", contexts: ["action"] });
     chrome.contextMenus.create({ id: "open-options", title: "設定を開く", contexts: ["action"] });
   });
 }
@@ -258,6 +295,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   const tabId = tab ? tab.id : undefined;
   if (info.menuItemId === "open-options") {
     chrome.runtime.openOptionsPage();
+  } else if (info.menuItemId === "stop-all") {
+    stopAll();
   } else if (info.menuItemId === "dl-link") {
     startDownload(info.linkUrl, tabId);
   } else if (info.menuItemId === "dl-video") {
@@ -266,6 +305,28 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     startDownload(info.pageUrl, tabId);
   }
 });
+
+// すべてのタブのダウンロードを停止（右クリックメニュー用）
+async function stopAll() {
+  const jobs = await activeJobs();
+  if (!jobs.length) {
+    notify("nojob", "ゆるダウンローダー", "進行中のダウンロードはありません。");
+    return;
+  }
+  let graceful = false;
+  for (const j of jobs) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${j.port}/api/cancel/${j.jobId}`, { method: "POST" });
+      const data = await res.json();
+      if (data && data.graceful) graceful = true;
+    } catch (e) {}
+  }
+  notify(
+    "stopall",
+    "ゆるダウンローダー",
+    graceful ? "停止を予約しました（再生リストは現在の動画の完了後に停止します）。" : "ダウンロードを停止しました。"
+  );
+}
 
 // Service Worker が再起動したとき、進行中のジョブを引き継ぐ
 async function resumeJobs() {
