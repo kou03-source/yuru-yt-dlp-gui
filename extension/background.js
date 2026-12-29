@@ -2,7 +2,8 @@
 
 const DEFAULT_SETTINGS = {
   mode: "video",
-  quality: "best",
+  quality: "1080",
+  audio_format: "mp3",
   playlist: false,
   thumbnail: false,
   subtitles: false,
@@ -180,9 +181,13 @@ function setupMenus() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   setupMenus();
   resumeJobs();
+  if (details.reason === "install") {
+    // 初回インストール時は設定ページを開いて案内する
+    chrome.runtime.openOptionsPage();
+  }
 });
 chrome.runtime.onStartup.addListener(resumeJobs);
 

@@ -162,6 +162,7 @@ def build_command(cfg, opts):
             "1080": "bv*[height<=1080]+ba/b[height<=1080]/b[height<=1080]",
             "720": "bv*[height<=720]+ba/b[height<=720]/b[height<=720]",
             "480": "bv*[height<=480]+ba/b[height<=480]/b[height<=480]",
+            "360": "bv*[height<=360]+ba/b[height<=360]/b[height<=360]",
         }
         cmd += ["-f", fmt_map.get(quality, fmt_map["best"])]
         cmd += ["--merge-output-format", "mp4"]
@@ -333,6 +334,7 @@ def start_download():
         "url": url,
         "mode": data.get("mode", "video"),
         "quality": data.get("quality", "best"),
+        "audio_format": data.get("audio_format", "mp3"),
         "subtitles": bool(data.get("subtitles")),
         "sub_langs": data.get("sub_langs", "ja,en"),
         "playlist": bool(data.get("playlist")),

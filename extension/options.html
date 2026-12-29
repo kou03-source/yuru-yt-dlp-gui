@@ -7,16 +7,20 @@
   :root { color-scheme: light dark; }
   body {
     font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
-    max-width: 560px; margin: 32px auto; padding: 0 20px;
+    max-width: 600px; margin: 28px auto; padding: 0 20px 40px;
     background: #f6f7fb; color: #222;
   }
   @media (prefers-color-scheme: dark) {
     body { background: #1c1d22; color: #eee; }
-    .card { background: #262830 !important; }
-    input, select { background: #33363f; color: #eee; border-color: #4a4e5a; }
+    .card { background: #262830 !important; box-shadow: none !important; }
+    input[type=text], select { background: #33363f; color: #eee; border-color: #4a4e5a; }
+    #test, #chooseFolder { background: #3a3d47; color: #eee; }
+    .seg { background: #33363f; }
+    .seg button.active { background: linear-gradient(135deg, #ff8a4c, #ff3d71); }
   }
   h1 { font-size: 22px; display: flex; align-items: center; gap: 10px; }
   h1 img { width: 32px; height: 32px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
   .card {
     background: #fff; border-radius: 14px; padding: 18px 20px; margin: 16px 0;
     box-shadow: 0 2px 10px rgba(0,0,0,.06);
@@ -26,61 +30,100 @@
     width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #ccc;
     font-size: 14px; box-sizing: border-box;
   }
-  .check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 14px; }
+  .seg { display: flex; background: #eef0f5; border-radius: 10px; padding: 4px; gap: 4px; }
+  .seg button {
+    flex: 1; padding: 10px; border-radius: 8px; border: none; cursor: pointer;
+    background: transparent; font-size: 14px; font-weight: 600; color: inherit;
+  }
+  .seg button.active { background: linear-gradient(135deg, #ff8a4c, #ff3d71); color: #fff; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .row-input { display: flex; gap: 8px; }
+  .check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 14px; cursor: pointer; }
+  .check input { width: 17px; height: 17px; }
   .row { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
-  button {
+  button.big {
     padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer;
     font-size: 14px; font-weight: 600;
   }
   #save { background: linear-gradient(135deg, #ff8a4c, #ff3d71); color: #fff; }
-  #test { background: #e8eaf0; color: #333; }
-  @media (prefers-color-scheme: dark) { #test { background: #3a3d47; color: #eee; } }
+  #test, #chooseFolder { background: #e8eaf0; color: #333; }
+  #chooseFolder { padding: 0 14px; font-size: 16px; }
   .status { margin-top: 12px; font-size: 14px; }
   .ok { color: #2e7d32; } .ng { color: #c62828; }
-  .hint { font-size: 12px; opacity: .7; margin-top: 4px; }
+  .hint { font-size: 12px; opacity: .7; margin-top: 4px; line-height: 1.6; }
   #msg { margin-left: auto; font-size: 13px; color: #2e7d32; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
   <h1><img src="icons/icon128.png" alt="">ゆるダウンローダー 設定</h1>
 
   <div class="card">
-    <div style="font-size:14px;">
+    <div style="font-size:14px; line-height:1.7;">
       拡張機能をツールバーに固定しておくと、動画ページを開いてボタンを押すだけでダウンロードが始まります。<br>
-      <span class="hint">固定方法: Chrome右上のパズルアイコン → 「ゆるダウンローダー」のピン📌をクリック</span>
+      <span class="hint">固定方法: Chrome右上のパズルアイコン🧩 → 「ゆるダウンローダー」のピン📌をクリック</span>
     </div>
   </div>
 
   <div class="card">
+    <h2>🎬 ダウンロード設定</h2>
+    <span class="hint">ツールバーのボタンを押したときに、この設定でダウンロードします。</span>
+
     <label class="field">ダウンロードする形式</label>
-    <select id="mode">
-      <option value="video">🎥 動画 (mp4)</option>
-      <option value="audio">🎵 音声のみ (mp3)</option>
-    </select>
+    <div class="seg" id="modeSeg">
+      <button type="button" data-mode="video">🎥 動画 (mp4)</button>
+      <button type="button" data-mode="audio">🎵 音声のみ</button>
+    </div>
 
-    <label class="field">画質</label>
-    <select id="quality">
-      <option value="best">最高画質 (おまかせ)</option>
-      <option value="2160">4K (2160p)</option>
-      <option value="1440">2K (1440p)</option>
-      <option value="1080">フルHD (1080p)</option>
-      <option value="720">HD (720p)</option>
-      <option value="480">SD (480p)・軽量</option>
-    </select>
+    <div class="row2">
+      <div id="qualityBlock">
+        <label class="field">画質</label>
+        <select id="quality">
+          <option value="best">最高画質 (おまかせ)</option>
+          <option value="2160">4K (2160p)</option>
+          <option value="1440">2K (1440p)</option>
+          <option value="1080">フルHD (1080p)</option>
+          <option value="720">HD (720p)</option>
+          <option value="480">SD (480p)・軽量</option>
+          <option value="360">360p・最小</option>
+        </select>
+      </div>
+      <div id="audioBlock">
+        <label class="field">音声の形式</label>
+        <select id="audio_format">
+          <option value="mp3">MP3（汎用）</option>
+          <option value="m4a">M4A / AAC</option>
+          <option value="opus">Opus（高効率）</option>
+          <option value="wav">WAV（非圧縮）</option>
+          <option value="flac">FLAC（可逆圧縮）</option>
+        </select>
+      </div>
+    </div>
 
-    <label class="check"><input type="checkbox" id="playlist"> 再生リスト全体をダウンロード</label>
+    <label class="check"><input type="checkbox" id="playlist"> 再生リスト全体をダウンロード（OFFなら1本だけ）</label>
     <label class="check"><input type="checkbox" id="thumbnail"> サムネイルを埋め込む</label>
-    <label class="check"><input type="checkbox" id="subtitles"> 字幕を保存する</label>
+    <label class="check"><input type="checkbox" id="subtitles"> 字幕を保存する（動画は埋め込み）</label>
     <label class="field">字幕の言語（カンマ区切り）</label>
-    <input type="text" id="sub_langs" value="ja,en">
+    <input type="text" id="sub_langs" value="ja,en" placeholder="ja,en">
+  </div>
 
-    <div class="row">
-      <button id="test" type="button">接続テスト</button>
-      <button id="save" type="button">保存</button>
-      <span id="msg"></span>
+  <div class="card">
+    <h2>📁 保存先</h2>
+    <span class="hint">アプリ側の保存先フォルダです（このPCにだけ保存されます）。</span>
+    <label class="field">保存先フォルダ</label>
+    <div class="row-input">
+      <input type="text" id="output_dir" placeholder="例: C:\Users\...\Downloads\yt-dlp">
+      <button id="chooseFolder" class="big" type="button" title="フォルダを選ぶ">📁</button>
     </div>
     <div id="serverStatus" class="status"></div>
-    <div class="hint">保存先フォルダはアプリの設定画面（⚙️）から変更できます。</div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-top:0;">
+      <button id="test" class="big" type="button">接続テスト</button>
+      <button id="save" class="big" type="button">保存</button>
+      <span id="msg"></span>
+    </div>
   </div>
 
   <script src="options.js"></script>
