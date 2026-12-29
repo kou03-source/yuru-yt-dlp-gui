@@ -71,6 +71,21 @@ function notify(id, title, message) {
   }).catch(() => {});
 }
 
+// ---------- 同じタブでの二重ダウンロード防止 ----------
+const startingTabs = new Set(); // 「ダウンロード開始」通信中のタブ
+
+// そのタブで進行中のジョブがあれば返す（無ければ null）
+async function activeJobForTab(tabId) {
+  if (tabId === undefined || tabId === null) return null;
+  const all = await chrome.storage.session.get(null);
+  for (const [key, val] of Object.entries(all)) {
+    if (key.startsWith("job:") && val && val.tabId === tabId) {
+      return { jobId: key.slice(4), port: val.port };
+    }
+  }
+  return null;
+}
+
 // ---------- ダウンロード開始 ----------
 async function startDownload(url, tabId) {
   if (!url || !/^https?:\/\//i.test(url)) {
@@ -80,6 +95,42 @@ async function startDownload(url, tabId) {
     return;
   }
 
+  // 同じタブで既にダウンロード中（または開始処理中）なら、重複して開始しない
+  // ※ await より前に同期的に予約する（連打されても1回しか通さない）
+  const hasTab = tabId !== undefined && tabId !== null;
+  if (hasTab) {
+    if (startingTabs.has(tabId)) return;
+    startingTabs.add(tabId);
+  }
+
+  try {
+    if (hasTab) {
+      const active = await activeJobForTab(tabId);
+      if (active) {
+        notify(
+          "busy",
+          "ゆるダウンローダー",
+          "このタブはすでにダウンロード中です。別の動画は別のタブで開いてダウンロードしてください。"
+        );
+        // バッジは進行中の進捗表示のままにする
+        try {
+          const res = await fetch(`http://127.0.0.1:${active.port}/api/status/${active.jobId}`, { cache: "no-store" });
+          const job = await res.json();
+          if (job.status === "running") {
+            const pct = Math.floor(job.percent || 0);
+            setBadge(tabId, pct > 0 ? `${pct}%` : "…", "#ff9500", `ダウンロード中: ${job.stage || ""} ${job.percent.toFixed(1)}%`);
+          }
+        } catch (e) {}
+        return;
+      }
+    }
+    await startDownloadInner(url, tabId);
+  } finally {
+    if (hasTab) startingTabs.delete(tabId);
+  }
+}
+
+async function startDownloadInner(url, tabId) {
   setBadge(tabId, "…", "#ff9500", "サーバーに接続中...");
 
   const port = await findServer();
