@@ -274,6 +274,12 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/api/ping")
+def ping():
+    # Chrome拡張機能がこのアプリを見つけるための目印
+    return jsonify({"app": "yt-dlp-gui", "ok": True})
+
+
 @app.route("/api/settings", methods=["GET"])
 def get_settings():
     with config_lock:
